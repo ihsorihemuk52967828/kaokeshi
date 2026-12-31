@@ -21,8 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.4"
-PORT = 8767
+VERSION = "0.5.0"
+PORT = int(os.environ.get("KAOKESHI_PORT", "8767"))
+IN_APP = os.environ.get("KAOKESHI_IN_APP") == "1"
 
 render_state = {"running": False, "log": [], "done": None, "proc": None,
                 "video": None}
@@ -228,7 +229,7 @@ HOME = """<!DOCTYPE html>
 <pre id="log" style="display:none"></pre>
 <p>3. 作業を継続する</p>
 <div id="list"></div>
-<p><button onclick="fetch('/api/quit',{method:'POST'}).then(()=>document.body.innerHTML='<h1>終了しました</h1><p>このタブを閉じてください。</p>')">アプリを終了</button></p>
+<p id="quitRow"><button onclick="fetch('/api/quit',{method:'POST'}).then(()=>document.body.innerHTML='<h1>終了しました</h1><p>このタブを閉じてください。</p>')">アプリを終了</button></p>
 <script>
 function showWorkDir(){
   fetch('/api/settings').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{
@@ -242,6 +243,28 @@ function showWorkDir(){
   }).catch(()=>{
     document.getElementById('workDir').textContent='読み取れませんでした。「アプリを終了」を押して、「かお消し」を開き直してください。';
   });
+}
+
+const inApp = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.choosePath);
+if(inApp){const q=document.getElementById('quitRow'); if(q)q.style.display='none';}
+window.__chooseWaiters={};
+window.__chooseDone=function(token,path){const w=window.__chooseWaiters[token]; if(w){delete window.__chooseWaiters[token]; w(path);}};
+function choosePathNative(kind,prompt){
+  return new Promise(resolve=>{
+    const token='t'+Date.now()+Math.random().toString(36).slice(2);
+    window.__chooseWaiters[token]=resolve;
+    window.webkit.messageHandlers.choosePath.postMessage({token:token,kind:kind,prompt:prompt});
+  });
+}
+async function postChoose(url,kind,prompt){
+  if(inApp){
+    const path=await choosePathNative(kind,prompt);
+    if(!path)return {ok:false,reason:'cancelled'};
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:path})});
+    return res.json();
+  }
+  const res=await fetch(url,{method:'POST'});
+  return res.json();
 }
 showWorkDir();
 function renderUpdate(d){
@@ -273,8 +296,7 @@ fetch('/api/render/status').then(r=>r.json()).then(st=>{
   }
 });
 async function chooseWorkDir(){
-  const res=await fetch('/api/choose-work-dir',{method:'POST'});
-  const data=await res.json();
+  const data=await postChoose('/api/choose-work-dir','folder','作業ファイルの場所を選んでください');
   if(data.ok){showWorkDir();location.reload();}
 }
 async function resetWorkDir(){
@@ -295,8 +317,7 @@ fetch('/api/projects').then(r=>{if(!r.ok)throw new Error(r.status);return r.json
 });
 async function newVideo(){
   document.getElementById('newBtn').disabled=true;
-  const res=await fetch('/api/new-video',{method:'POST'});
-  const data=await res.json();
+  const data=await postChoose('/api/new-video','file','顔をぼかす映像ファイルを選んでください');
   if(!data.ok){
     document.getElementById('newBtn').disabled=false;
     if(data.reason==='running')alert('検出または書き出しが実行中です。終わるまで待つか、「検出を中止」を押してください。');else if(data.reason!=='cancelled')alert('始められませんでした: '+(data.reason||''));
@@ -374,7 +395,7 @@ pre{background:#111;color:#eee;padding:10px;max-height:200px;overflow:auto;white
 <button onclick="location.href='/'">映像の選択へ戻る</button>
 <button id="openBtn" onclick="openOutput()" disabled>映像ファイルを開く</button>
 <button onclick="openFolder()">フォルダを開く</button>
-<button onclick="if(confirm('アプリを終了しますか。決定は保存されています。'))fetch('/api/quit',{method:'POST'}).then(()=>document.body.innerHTML='<h1>終了しました</h1><p>このタブを閉じてください。</p>')">アプリを終了</button>
+<button id="quitBtn" onclick="if(confirm('アプリを終了しますか。決定は保存されています。'))fetch('/api/quit',{method:'POST'}).then(()=>document.body.innerHTML='<h1>終了しました</h1><p>このタブを閉じてください。</p>')">アプリを終了</button>
 </div>
 <div id="banner"></div>
 <pre id="log" style="display:none"></pre>
@@ -382,6 +403,7 @@ pre{background:#111;color:#eee;padding:10px;max-height:200px;overflow:auto;white
 <div class="grid" id="grid"></div>
 <script>
 const name=decodeURIComponent(location.pathname.split('/').pop());
+if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.choosePath){document.getElementById('quitBtn').style.display='none';}
 document.getElementById('title').textContent=name.replace('確認','')+' の確認（かお消し）';
 let tracks=[],decisions={},filter='all';
 function fmt(s){const m=Math.floor(s/60),r=(s%60).toFixed(1).padStart(4,'0');return m+':'+r;}
@@ -583,6 +605,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _posted_path(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if not length:
+            return None
+        try:
+            return json.loads(self.rfile.read(length) or b"{}").get("path")
+        except ValueError:
+            return None
+
     def project_dir(self, name):
         for proj_name, path in projects():
             if proj_name == name:
@@ -669,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
                 ensure_ascii=False), "application/json")
             return
         if path == "/api/choose-work-dir":
-            chosen = choose_path("folder", "作業ファイルの場所を選んでください")
+            chosen = self._posted_path() or choose_path("folder", "作業ファイルの場所を選んでください")
             if not chosen:
                 self.send_body('{"ok": false}', "application/json")
                 return
@@ -711,7 +742,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_body('{"ok": false, "reason": "running"}',
                                    "application/json")
                     return
-            video = choose_path("file", "顔をぼかす映像ファイルを選んでください")
+            video = self._posted_path() or choose_path("file", "顔をぼかす映像ファイルを選んでください")
             if not video:
                 self.send_body('{"ok": false, "reason": "cancelled"}',
                                "application/json")
