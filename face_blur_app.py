@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.3"
+VERSION = "0.4.4"
 PORT = 8767
 
 render_state = {"running": False, "log": [], "done": None, "proc": None,
@@ -349,6 +349,7 @@ header{position:sticky;top:0;background:#fff;padding:10px;border:1px solid #ccc;
 .card.blur{border-color:#c0392b}.card.noblur{border-color:#27ae60}
 .card img.preview{width:100%}.card img.crop{width:120px;height:120px;object-fit:cover;float:right}
 button{font-size:18px;padding:8px 18px;margin:4px;cursor:pointer;background:#fff;color:#111;border:2px solid #888;border-radius:6px}
+select{font-size:18px;padding:8px 12px;margin:4px;background:#fff;color:#111;border:2px solid #888;border-radius:6px}
 button.on-blur{background:#c0392b;color:#fff}button.on-noblur{background:#27ae60;color:#fff}
 #renderBtn{font-size:22px;font-weight:bold;background:#2c3e50;color:#fff;padding:12px 28px}
 #banner{font-size:20px;font-weight:bold;padding:10px;display:none}
