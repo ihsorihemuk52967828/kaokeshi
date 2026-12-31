@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 PORT = 8767
 
 render_state = {"running": False, "log": [], "done": None, "proc": None,
@@ -248,8 +248,8 @@ function renderUpdate(d){
   const b=document.getElementById('updateBanner');
   if(d.available){b.style.display='block';
     b.innerHTML='新しい版 '+d.latest+' があります。 <a href="'+d.url+'" target="_blank">配布ページを開く</a> '+
-    '<button onclick="updateAction(\'skip\')">この版は知らせない</button>'+
-    '<button onclick="updateAction(\'disable\')">起動時の確認を止める</button>';
+    '<button onclick="updateAction(\\'skip\\')">この版は知らせない</button>'+
+    '<button onclick="updateAction(\\'disable\\')">起動時の確認を止める</button>';
   }else b.style.display='none';
 }
 async function updateAction(a){
