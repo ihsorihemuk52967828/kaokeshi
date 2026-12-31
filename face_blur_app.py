@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.2"
+VERSION = "0.4.3"
 PORT = 8767
 
 render_state = {"running": False, "log": [], "done": None, "proc": None,
@@ -442,7 +442,7 @@ async function poll(){
   document.getElementById('cancelBtn').disabled=true;
   const banner=document.getElementById('banner');
   banner.style.display='block';
-  if(st.done==='ok'){document.getElementById('openBtn').disabled=false;banner.style.background='#abebc6';banner.textContent='完成しました。映像を開いて、ご自身の顔が見え、他の方の顔がぼけているか確認してください。';}
+  if(st.done==='ok'){document.getElementById('openBtn').disabled=false;banner.style.background='#abebc6';banner.textContent='完成しました。映像を開いて、顔がぼけているか確認してください。';}
   else if(st.done==='cancelled'){banner.style.background='#f5cba7';banner.textContent='書き出しを中止しました。決定は保存されています。';}
   else{banner.style.background='#f5b7b1';banner.textContent='書き出しに失敗しました。下の記録を確認してください。';}
 }
