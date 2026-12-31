@@ -202,8 +202,42 @@ def filter_tracks_by_quality(tracks, min_mean, max_score_keep, long_dets, long_m
     return kept
 
 
+def _box_blur(roi, kx, ky):
+    """cv2.blur 相当の箱型ぼかし（numpyのみ）。"""
+    import numpy as np
+    out = roi.astype(np.float32)
+    for axis, k in ((1, kx), (0, ky)):
+        if k <= 1:
+            continue
+        pad = k // 2
+        pads = [(0, 0)] * out.ndim
+        pads[axis] = (pad, pad)
+        padded = np.pad(out, pads, mode="edge")
+        csum = np.cumsum(padded, axis=axis, dtype=np.float64)
+        zeros_shape = list(csum.shape); zeros_shape[axis] = 1
+        csum = np.concatenate([np.zeros(zeros_shape), csum], axis=axis)
+        hi = [slice(None)] * out.ndim; lo = [slice(None)] * out.ndim
+        hi[axis] = slice(k, k + out.shape[axis]); lo[axis] = slice(0, out.shape[axis])
+        out = ((csum[tuple(hi)] - csum[tuple(lo)]) / k).astype(np.float32)
+    return np.clip(out, 0, 255).astype(roi.dtype)
+
+
+def _mosaic(roi, blocks_x, blocks_y):
+    import numpy as np
+    h, w = roi.shape[:2]
+    small_h, small_w = max(1, blocks_y), max(1, blocks_x)
+    ys = np.minimum(np.arange(h) * small_h // h, small_h - 1)
+    xs = np.minimum(np.arange(w) * small_w // w, small_w - 1)
+    small = np.zeros((small_h, small_w) + roi.shape[2:], dtype=np.float64)
+    counts = np.zeros((small_h, small_w), dtype=np.float64)
+    np.add.at(small, (ys[:, None], xs[None, :]), roi.astype(np.float64))
+    np.add.at(counts, (ys[:, None], xs[None, :]), 1.0)
+    small /= counts[:, :, None]
+    return small[ys[:, None], xs[None, :]].astype(roi.dtype)
+
+
 def blur_box(frame, box, mask_scale, style="blur"):
-    import cv2
+    # cv2 は同梱時に読み込みで再帰エラーになる場合があるため使わない
     import numpy as np
 
     height, width = frame.shape[:2]
@@ -220,28 +254,15 @@ def blur_box(frame, box, mask_scale, style="blur"):
     if style == "black":
         blurred = np.zeros_like(roi)
     elif style == "mosaic":
-        small = cv2.resize(roi, (max(1, (x2 - x1) // 12),
-                                 max(1, (y2 - y1) // 12)),
-                           interpolation=cv2.INTER_LINEAR)
-        blurred = cv2.resize(small, (x2 - x1, y2 - y1),
-                             interpolation=cv2.INTER_NEAREST)
+        blurred = _mosaic(roi, (x2 - x1) // 12, (y2 - y1) // 12)
     else:
-        blurred = cv2.blur(roi, (max(1, (x2 - x1) // 2),
-                                 max(1, (y2 - y1) // 2)))
-    mask = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
-    cv2.ellipse(
-        mask,
-        ((x2 - x1) // 2, (y2 - y1) // 2),
-        ((x2 - x1) // 2, (y2 - y1) // 2),
-        0,
-        0,
-        360,
-        255,
-        -1,
-    )
-    roi[mask > 0] = blurred[mask > 0]
+        blurred = _box_blur(roi, max(1, (x2 - x1) // 2),
+                            max(1, (y2 - y1) // 2))
+    yy, xx = np.mgrid[0:y2 - y1, 0:x2 - x1]
+    cx, cy = (x2 - x1) / 2, (y2 - y1) / 2
+    mask = ((xx - cx) / cx) ** 2 + ((yy - cy) / cy) ** 2 <= 1.0
+    roi[mask] = blurred[mask]
     frame[y1:y2, x1:x2] = roi
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)

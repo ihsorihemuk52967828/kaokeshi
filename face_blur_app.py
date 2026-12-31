@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 PORT = 8767
 
 render_state = {"running": False, "log": [], "done": None, "proc": None,
