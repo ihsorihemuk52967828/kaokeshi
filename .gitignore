@@ -1,0 +1,8 @@
+build/
+dist/
+*.dmg
+*.spec
+__pycache__/
+.DS_Store
+settings.json
+projects/
